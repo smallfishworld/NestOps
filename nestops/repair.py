@@ -9,7 +9,8 @@ import time
 from contextlib import closing
 from fastapi import HTTPException, Request
 from pydantic import BaseModel, ConfigDict
-from typing import Literal
+from . import recovery as rc
+from pydantic import field_validator
 
 UNIT = "nestops-heartbeat.service"
 
@@ -29,7 +30,27 @@ def incidents(snapshot, devices, checks):
             }
         ]
     result = []
-    rows = snapshot["rows"]
+    rows = list(snapshot["rows"])
+    checks = list(checks)
+    for dep, label in (("tunnel", "Cloudflare 隧道"), ("proxy", "代理出口")):
+        roots = [c for c in checks if not c["ok"] and c.get("root") == dep]
+        if not roots:
+            continue
+
+        def related(x):
+            return not x["ok"] and dep in x.get("depends", [])
+
+        impacted = roots + [x for x in rows + checks if related(x) and x not in roots]
+        result.append(
+            dict(
+                device=label,
+                title="共享链路异常",
+                evidence=[x["name"] + " · " + x["detail"] for x in impacted],
+                advice="先复测共享入口，再处理下游服务。",
+            )
+        )
+        rows = [r for r in rows if not related(r)]
+        checks = [c for c in checks if c not in impacted]
     grouped = set()
     for name in sorted(set(devices) | {r["device"] for r in rows}):
         state = devices.get(name, {}).get("state")
@@ -75,16 +96,24 @@ def incidents(snapshot, devices, checks):
 
 class Plan(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    action: Literal["restart-collector"]
+    action: str
+
+    @field_validator("action")
+    @classmethod
+    def allowed(cls, value):
+        if value not in rc.CATALOG:
+            raise ValueError("Unknown action")
+        return value
 
 
 class Confirmation(Plan):
     token: str
+    phrase: str = ""
 
 
-def systemctl(command):
+def systemctl(command, unit=UNIT):
     result = subprocess.run(
-        ["systemctl", "--user", command, UNIT],
+        ["systemctl", "--user", command, unit],
         timeout=12,
         capture_output=True,
         text=True,
@@ -100,7 +129,7 @@ def systemctl(command):
         raise RuntimeError("unstable state")
 
 
-def audit(folder, actor=None, before=None, result=None):
+def audit(folder, actor=None, before=None, result=None, unit=UNIT):
     with closing(sqlite3.connect(folder / "repair.sqlite")) as db, db:
         db.execute(
             "CREATE TABLE IF NOT EXISTS audit(at INTEGER,actor TEXT,unit TEXT,prior TEXT,result TEXT)"
@@ -108,7 +137,7 @@ def audit(folder, actor=None, before=None, result=None):
         if actor:
             db.execute(
                 "INSERT INTO audit VALUES(?,?,?,?,?)",
-                (int(time.time()), actor, UNIT, before, result),
+                (int(time.time()), actor, unit, before, result),
             )
         db.row_factory = sqlite3.Row
         return [
@@ -128,24 +157,56 @@ class Repairs:
         self.pending = {}
         self.lock = asyncio.Lock()
 
-    async def run(self, action):
+    async def run(self, command, unit):
         try:
-            return await asyncio.to_thread(self.control, action)
+            if unit == UNIT:
+                return await asyncio.to_thread(self.control, command)
+            return await asyncio.to_thread(systemctl, command, unit)
         except (OSError, subprocess.SubprocessError, RuntimeError):
-            raise HTTPException(503, "无法确认服务状态或执行操作") from None
+            raise HTTPException(503, "无法确定服务状态") from None
 
-    async def preview(self, sid):
+    async def preview(self, sid, action="restart-collector"):
         if not self.enabled:
             raise HTTPException(403, "修复执行未启用")
-        prior = await self.run("is-active")
+        unit, title = rc.CATALOG[action]
+        prior = await self.run("is-active", unit)
+        try:
+            files = rc.capture(self.folder, unit)
+        except OSError:
+            raise HTTPException(409, "无法读取待备份文件") from None
         token = secrets.token_urlsafe(32)
         self.pending = {
             k: v for k, v in self.pending.items() if v[1] > time.monotonic()
         }
-        self.pending[sid] = (token, time.monotonic() + 60, prior)
-        return dict(token=token, unit=UNIT, prior=prior)
+        self.pending[sid] = (
+            token,
+            time.monotonic() + 60,
+            prior,
+            action,
+            rc.fingerprint(files),
+        )
+        return dict(
+            token=token,
+            unit=unit,
+            prior=prior,
+            title=title,
+            strict=action in rc.STRICT,
+            files=[p.name for p in files],
+        )
 
-    async def execute(self, sid, token, health):
+    async def healthy(self, unit, start, health):
+        if unit == UNIT:
+            return await health(start)
+        for _ in range(4):
+            await asyncio.sleep(2)
+            try:
+                if await rc.verify_unit(unit, self.folder):
+                    return True
+            except Exception:
+                pass
+        return False
+
+    async def execute(self, sid, token, health, action="restart-collector", phrase=""):
         if not self.enabled:
             raise HTTPException(403)
         async with self.lock:
@@ -153,31 +214,68 @@ class Repairs:
             if (
                 not plan
                 or plan[1] <= time.monotonic()
+                or plan[3] != action
                 or not secrets.compare_digest(plan[0].encode(), token.encode())
             ):
                 raise HTTPException(409, "预览已失效，请重新预览")
+            unit, title = rc.CATALOG[action]
+            if action in rc.STRICT and phrase != unit:
+                raise HTTPException(403, "请输入完整服务名")
             prior = plan[2]
-            if await self.run("is-active") != prior:
-                raise HTTPException(409, "状态已变化，请重新预览")
-            audit(self.folder, self.actor, prior, "开始重启")
+            original = rc.capture(self.folder, unit)
+            if (
+                await self.run("is-active", unit) != prior
+                or rc.fingerprint(original) != plan[4]
+            ):
+                raise HTTPException(409, "状态或配置已变化，请重新预览")
+
+            def log(msg):
+                audit(self.folder, self.actor, prior, title + " · " + msg, unit)
+
+            log("开始")
+            try:
+                replacement = await asyncio.to_thread(
+                    rc.prepare, self.folder, action, original
+                )
+                await asyncio.to_thread(rc.backup, self.folder, original)
+            except Exception:
+                log("预检失败，未执行")
+                raise HTTPException(409, "配置校验或备份失败，未执行") from None
             start = time.time()
             try:
-                await self.run("restart")
-                if not await health(start) or await self.run("is-active") != "active":
+                rc.restore(replacement)
+                verb = {"stop-collector": "stop", "start-collector": "start"}.get(
+                    action, "restart"
+                )
+                await self.run(verb, unit)
+                if verb == "stop":
+                    if await self.run("is-active", unit) != "inactive":
+                        raise RuntimeError()
+                    result = "已停止，状态复测通过"
+                elif (
+                    not await self.healthy(unit, start, health)
+                    or await self.run("is-active", unit) != "active"
+                ):
                     raise RuntimeError()
-                result = "已恢复，心跳复测通过"
-            except (HTTPException, RuntimeError, OSError, sqlite3.Error):
+                else:
+                    result = "已恢复，复测通过"
+            except Exception:
                 target = "active" if prior == "active" else "inactive"
                 try:
-                    if await self.run("is-active") != target:
-                        await self.run("start" if target == "active" else "stop")
-                    restored = await self.run("is-active") == target
-                except HTTPException:
+                    rc.restore(original)
+                    if target == "active":
+                        await self.run("restart", unit)
+                    else:
+                        await self.run("stop", unit)
+                    restored = await self.run("is-active", unit) == target
+                    if restored and target == "active":
+                        restored = await self.healthy(unit, time.time() - 1, health)
+                except Exception:
                     restored = False
                 result = "复测失败，" + (
-                    "已恢复原启停状态" if restored else "回滚失败，需人工检查"
+                    "已恢复原启停状态" if restored else "回滚未通过，需人工检查"
                 )
-            audit(self.folder, self.actor, prior, result)
+            log(result)
             return {"result": result}
 
 
@@ -205,10 +303,17 @@ def install(api, folder, require, user, read_devices):
 
     @api.post("/api/repair/preview")
     async def preview(request: Request, body: Plan):
-        return await actions.preview(session(request))
+        return await actions.preview(session(request), body.action)
 
     @api.post("/api/repair/confirm")
     async def confirm(request: Request, body: Confirmation):
-        return await actions.execute(session(request), body.token, health)
+        return await actions.execute(
+            session(request), body.token, health, body.action, body.phrase
+        )
+
+    @api.post("/api/repair/recheck")
+    async def recheck(request: Request):
+        session(request)
+        return await api.state.recheck()
 
     return actions

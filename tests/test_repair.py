@@ -66,3 +66,66 @@ def test_confirmation(tmp_path):
         assert len(repair.audit(tmp_path)) == 2
 
     asyncio.run(scenario())
+
+
+def test_shared_dependency():
+    rows = [
+        dict(
+            device=d,
+            name="public-" + d,
+            host=None,
+            ok=False,
+            detail="502",
+            depends=["tunnel"],
+        )
+        for d in ("desktop", "laptop")
+    ]
+    snapshot = dict(updated=time.time(), error=False, rows=rows)
+    checks = [dict(root="tunnel", name="ready", ok=False, detail="503")]
+    incidents = repair.incidents(snapshot, {}, checks)
+    assert len(incidents) == 1 and len(incidents[0]["evidence"]) == 3
+    rows.append(
+        dict(device="desktop", name="ssh", host="host", ok=False, detail="timeout")
+    )
+    assert len(repair.incidents(snapshot, {}, checks)) == 2
+
+
+def test_policy_and_rollback(tmp_path, monkeypatch):
+    from nestops import recovery as rc
+    import yaml
+
+    path = tmp_path / "config.yaml"
+    raw = b"proxy-groups: [{name: AUTO, type: fallback, proxies: [Mac-proxy], use: [primary,secondary]}]"
+    path.write_bytes(raw)
+    new = rc.proxy_config(raw, True)
+    assert yaml.safe_load(new)["proxy-groups"][0]["proxies"] == []
+    assert yaml.safe_load(rc.proxy_config(new, False)) == yaml.safe_load(raw)
+    monkeypatch.setattr(rc, "targets", lambda *a: [path])
+    monkeypatch.setattr(rc, "prepare", lambda *a: {path: new})
+    monkeypatch.setattr(repair, "systemctl", lambda cmd, unit: "active")
+
+    async def scenario():
+        ops = repair.Repairs(tmp_path, "tester", True)
+
+        async def health(*args):
+            return path.read_bytes() == raw
+
+        ops.healthy = health
+        action = "proxy-local"
+        for phrase in ["", rc.PROXY]:
+            plan = await ops.preview("session", action)
+            if not phrase:
+                with pytest.raises(HTTPException):
+                    await ops.execute("session", plan["token"], None, action, phrase)
+            else:
+                outcome = await ops.execute(
+                    "session", plan["token"], None, action, phrase
+                )
+                assert "已恢复原启停状态" in outcome["result"]
+        assert path.read_bytes() == raw
+        assert (
+            next((tmp_path / "repair-backups").glob("*/config.yaml")).read_bytes()
+            == raw
+        )
+
+    asyncio.run(scenario())

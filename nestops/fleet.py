@@ -55,7 +55,7 @@ def routes(api, folder):
         with database(folder) as db:
             if not db.execute(
                 "UPDATE devices SET seen=?,metrics=? WHERE digest=?",
-                (int(time.time()), payload, key),
+                (time.time(), payload, key),
             ).rowcount:
                 raise HTTPException(401)
         return Response(status_code=204)

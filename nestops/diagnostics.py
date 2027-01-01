@@ -136,6 +136,8 @@ async def sample(folder, previous):
         return dict(
             name=name,
             device=item.get("device"),
+            root=item.get("root"),
+            depends=item.get("depends", []),
             detail=detail,
             ok=ok,
             ms=round((time.monotonic() - start) * 1000),

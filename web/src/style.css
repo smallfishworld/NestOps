@@ -428,3 +428,23 @@ td details div {
   border-left: 3px solid var(--red);
   padding-left: 14px;
 }
+.repair select,
+.repair input {
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--text);
+  background: var(--paper);
+  max-width: 100%;
+  margin: 10px 0;
+}
+.repair label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.repair output {
+  color: var(--text);
+  font-weight: 600;
+}
