@@ -1,3 +1,4 @@
+import { Repair, type RepairState } from "./Repair";
 import { createRoot } from "react-dom/client";
 import { useState, useEffect } from "react";
 import {
@@ -95,7 +96,7 @@ function Detail({ m }: { m: Metrics }) {
     </section>
   );
 }
-type Snapshot = {
+type Snapshot = RepairState & {
   checks?: {
     name: string;
     detail: string;
@@ -303,6 +304,7 @@ function App() {
           </div>
         </div>
         {stale && <p role="alert">采集异常或连接中断，以下仅显示上次快照。</p>}
+        {!stale && updated && <Repair data={data} reload={reload} />}
         {!rows.length && updated ? (
           <p>尚无检测项。请按 README 创建 local/services.json 并重启服务。</p>
         ) : map ? (

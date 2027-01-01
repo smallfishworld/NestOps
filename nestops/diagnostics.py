@@ -135,6 +135,7 @@ async def sample(folder, previous):
             past = [dict(at=int(time.time()), detail=detail), *past][:10]
         return dict(
             name=name,
+            device=item.get("device"),
             detail=detail,
             ok=ok,
             ms=round((time.monotonic() - start) * 1000),

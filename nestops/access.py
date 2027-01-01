@@ -3,6 +3,7 @@
 import asyncio
 import json
 from .fleet import routes
+from . import repair
 from .ssh_login import verify
 import argparse
 import hashlib
@@ -138,14 +139,21 @@ def install(api: FastAPI, folder: Path):
         return response
 
     routes(api, folder)
+    actions = repair.install(api, folder, require, user, devices)
 
     @api.get("/api/status")
     async def status(request: Request, response: Response):
         require(request)
         response.headers["Cache-Control"] = "no-store"
+        current = devices(folder)
         return {
+            "incidents": repair.incidents(
+                api.state.snapshot, current, api.state.checks
+            ),
+            "canRepair": actions.enabled,
+            "audit": repair.audit(folder),
             **api.state.snapshot,
-            "devices": devices(folder),
+            "devices": current,
             "checks": api.state.checks,
         }
 
