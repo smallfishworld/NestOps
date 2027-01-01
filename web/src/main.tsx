@@ -19,6 +19,8 @@ import {
 import "./style.css";
 
 type Row = {
+  startup?: string;
+  via?: string;
   device: string;
   name: string;
   host: string | null;
@@ -31,8 +33,80 @@ type Row = {
   ms: number;
   history: [number, number][];
 };
+type Metrics = {
+  system: string;
+  cpu: number;
+  memory: number;
+  disk: number;
+  memory_gb: number;
+  disk_gb: number;
+  uptime: number;
+  temperature: number | null;
+  interfaces: Record<string, string>;
+  processes: Record<string, boolean>;
+  ports: number[];
+  sent: number;
+  received: number;
+};
+function Vitals({ m }: { m: Metrics }) {
+  return (
+    <div className="vitals">
+      {(["cpu", "memory", "disk"] as const).map((k, i) => (
+        <div key={k}>
+          <small>{["CPU", "内存", "磁盘"][i]}</small>
+          <b>{m[k]}%</b>
+          <meter min="0" max="100" value={m[k]} />
+        </div>
+      ))}
+    </div>
+  );
+}
+function Detail({ m }: { m: Metrics }) {
+  return (
+    <section className="panel fleet">
+      <h2>{m.system}</h2>
+      <p>
+        运行 {Math.floor(m.uptime / 86400)} 天{" "}
+        {Math.floor(m.uptime / 3600) % 24} 小时 · 温度{" "}
+        {m.temperature == null ? "不支持" : m.temperature + " °C"} · 内存{" "}
+        {m.memory_gb} GB · 系统盘 {m.disk_gb} GB
+      </p>
+      <p>
+        ↑ {(m.sent / 2 ** 30).toFixed(2)} GiB　↓{" "}
+        {(m.received / 2 ** 30).toFixed(2)} GiB
+      </p>
+      <div>
+        {Object.entries(m.interfaces).map(([k, v]) => (
+          <code key={k}>
+            {k} · {v}
+          </code>
+        ))}
+      </div>
+      <h3>本机进程 · 最近一次采样</h3>
+      <div>
+        {Object.entries(m.processes).map(([k, v]) => (
+          <span key={k}>
+            <i className={v ? "" : "bad"} />
+            {k} {v ? "运行中" : "未发现"}
+          </span>
+        ))}
+      </div>
+      <p>已观察到的服务端口　{m.ports.join(" · ") || "暂无数据"}</p>
+    </section>
+  );
+}
 type Snapshot = {
-  devices: Record<string, { state: string; seen: number | null }>;
+  checks?: {
+    name: string;
+    detail: string;
+    ms: number;
+    ok: boolean;
+    events: { at: number; detail: string }[];
+  }[];
+  devices: Record<
+    string,
+    { state: string; seen: number | null; metrics?: Metrics }
+  >;
   updated: number | null;
   rows: Row[];
   error: boolean;
@@ -52,19 +126,30 @@ function App() {
   const [dark, theme] = useState(localStorage.theme === "dark");
   const [busy, loading] = useState(false);
   const [signed, setSigned] = useState<boolean | null>(null);
+  const [ssh, setSSH] = useState<boolean | null>(null);
+  useEffect(() => {
+    fetch("/api/auth-mode", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((x) => setSSH(x.ssh))
+      .catch(() => notify("连接失败，请刷新页面"));
+  }, []);
   const [message, notify] = useState("");
   async function login(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const form = e.currentTarget;
-    const key = String(new FormData(form).get("key")).trim();
+    const body = Object.fromEntries(new FormData(form));
     try {
       const res = await fetch("/api/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ key }),
+        body: JSON.stringify(body),
       });
       if (!res.ok) {
-        notify("登录失败，请核对管理密钥");
+        notify(
+          res.status === 429
+            ? "请求过多，请一分钟后再试"
+            : "登录失败，请核对凭据",
+        );
         return;
       }
       form.reset();
@@ -117,17 +202,30 @@ function App() {
             </span>
             <h1>NestOps</h1>
             <p>家庭网络控制台 · 管理员登录</p>
-            <label>
-              <input
-                name="key"
-                type="password"
-                required
-                autoComplete="current-password"
-                placeholder="输入管理密钥"
-                aria-label="管理密钥"
-              />
-            </label>
-            <button disabled={busy}>登录</button>
+            {ssh && (
+              <label>
+                <input
+                  name="username"
+                  autoComplete="username"
+                  required
+                  placeholder="Ubuntu SSH 用户名"
+                  aria-label="Ubuntu SSH 用户名"
+                />
+              </label>
+            )}
+            {ssh !== null && (
+              <label className="mt-3">
+                <input
+                  name={ssh ? "password" : "key"}
+                  type="password"
+                  required
+                  autoComplete="current-password"
+                  placeholder={ssh ? "SSH 用户密码" : "管理密钥"}
+                  aria-label={ssh ? "SSH 用户密码" : "管理密钥"}
+                />
+              </label>
+            )}
+            <button disabled={busy || ssh === null}>登录</button>
             {(message || failed) && (
               <p role="alert">{message || "连接失败，请检查 SSH 通道"}</p>
             )}
@@ -136,7 +234,9 @@ function App() {
       </main>
     );
   const { rows, updated } = data;
-  const devices = [...new Set(rows.map((r) => r.device))];
+  const devices = [
+    ...new Set([...rows.map((r) => r.device), ...Object.keys(data.devices)]),
+  ];
   const errors = rows.filter((r) => !r.ok).length;
   const stale =
     failed ||
@@ -229,6 +329,7 @@ function App() {
                     .map((r) => (
                       <span key={r.name}>
                         <i className={r.ok ? "" : "bad"} />
+                        {r.via && r.via + " → "}
                         {r.name} · {r.url ? new URL(r.url).hostname : r.port}
                       </span>
                     ))}
@@ -263,10 +364,12 @@ function App() {
                       <ChevronRight className="ml-auto" />
                     </div>
                     <div className="muted mt-3">
-                      Agent · {agent?.state ?? "未登记"}{" "}
+                      Agent · {agent?.state ?? "未登记"}
+                      {agent?.state === "离线" ? " · 以下为历史采样" : ""}{" "}
                       {agent?.seen &&
                         " · " + new Date(agent.seen * 1000).toLocaleString()}
                     </div>
+                    {agent?.metrics && <Vitals m={agent.metrics} />}
                     <div className="flex justify-between items-center mt-5">
                       <span>
                         <i className={count === group.length ? "" : "bad"} />
@@ -289,6 +392,27 @@ function App() {
                 );
               })}
             </div>
+            {device && data.devices[device]?.metrics && (
+              <Detail m={data.devices[device].metrics!} />
+            )}
+            {data.checks?.length ? (
+              <section className="panel fleet">
+                <h2>链路诊断 · 每 5 分钟</h2>
+                {data.checks.map((c) => (
+                  <details key={c.name}>
+                    <summary>
+                      <i className={c.ok ? "" : "bad"} />
+                      {c.name}　{c.detail} · {c.ms} ms
+                    </summary>
+                    {c.events.map((e) => (
+                      <p key={e.at}>
+                        {new Date(e.at * 1000).toLocaleString()}　{e.detail}
+                      </p>
+                    ))}
+                  </details>
+                ))}
+              </section>
+            ) : null}
             <div className="panel tablebox">
               <div className="tools flex gap-3 items-center flex-wrap">
                 <h2>服务检测</h2>
@@ -334,7 +458,52 @@ function App() {
                   <tbody>
                     {visible.map((r) => (
                       <tr key={JSON.stringify([r.device, r.name])}>
-                        <td>{r.name}</td>
+                        <td>
+                          <details>
+                            <summary>{r.name}</summary>
+                            <p>
+                              {r.startup || "启动方式未登记"}
+                              <br />
+                              {r.via || "直接检测"}
+                            </p>
+                            {r.port === 3389 && (
+                              <a
+                                download="desktop.rdp"
+                                href={
+                                  "data:text/plain;charset=utf-8," +
+                                  encodeURIComponent(
+                                    "full address:s:" +
+                                      r.host +
+                                      ":3389" +
+                                      "\r\n",
+                                  )
+                                }
+                              >
+                                下载 RDP 连接
+                              </a>
+                            )}
+                            {r.name === "RustDesk" && (
+                              <button
+                                onClick={() =>
+                                  navigator.clipboard.writeText(
+                                    r.host + ":" + r.port,
+                                  )
+                                }
+                              >
+                                复制直连地址
+                              </button>
+                            )}
+                            {r.history
+                              .slice(-5)
+                              .reverse()
+                              .map(([ok, ms], i) => (
+                                <div key={i}>
+                                  最近第 {i + 1} 次 · {ok ? "符合预期" : "异常"}{" "}
+                                  · {ms} ms
+                                </div>
+                              ))}
+                          </details>
+                        </td>
                         <td>{r.device}</td>
                         <td>
                           {r.url ? (

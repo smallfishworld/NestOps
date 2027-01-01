@@ -1,5 +1,9 @@
 """Local administrator sessions and write-only device identities."""
 
+import asyncio
+import json
+from .fleet import routes
+from .ssh_login import verify
 import argparse
 import hashlib
 import os
@@ -22,6 +26,8 @@ def database(folder):
         db.execute(
             "CREATE TABLE IF NOT EXISTS devices (name TEXT PRIMARY KEY, digest TEXT UNIQUE, seen INTEGER)"
         )
+        if "metrics" not in {r[1] for r in db.execute("PRAGMA table_info(devices)")}:
+            db.execute("ALTER TABLE devices ADD COLUMN metrics TEXT")
         yield db
 
 
@@ -33,7 +39,7 @@ def register(folder, name):
     token = secrets.token_urlsafe(32)
     with database(folder) as db:
         db.execute(
-            "INSERT INTO devices VALUES (?,?,NULL) ON CONFLICT(name) DO UPDATE SET digest=excluded.digest,seen=NULL",
+            "INSERT INTO devices(name,digest,seen) VALUES (?,?,NULL) ON CONFLICT(name) DO UPDATE SET digest=excluded.digest,seen=NULL,metrics=NULL",
             (name, digest(token)),
         )
     return token
@@ -52,6 +58,7 @@ def devices(folder):
         return {
             name: {
                 "seen": seen,
+                "metrics": json.loads(metrics) if metrics else None,
                 "state": "已吊销"
                 if revoked
                 else "未上报"
@@ -60,18 +67,27 @@ def devices(folder):
                 if time.time() - seen <= 90
                 else "离线",
             }
-            for name, seen, revoked in db.execute(
-                "SELECT name,seen,digest IS NULL FROM devices"
+            for name, seen, revoked, metrics in db.execute(
+                "SELECT name,seen,digest IS NULL,metrics FROM devices"
             )
         }
 
 
 class Login(BaseModel):
-    key: SecretStr
+    key: SecretStr = SecretStr("")
+    username: str = ""
+    password: SecretStr = SecretStr("")
 
 
 def install(api: FastAPI, folder: Path):
     sessions = {}
+    user = os.environ.get("NESTOPS_SSH_USER", "")
+    failures = []
+    lock = asyncio.Lock()
+
+    @api.get("/api/auth-mode")
+    def mode():
+        return {"ssh": bool(user)}
 
     def require(request: Request):
         sid = request.cookies.get("nestops")
@@ -81,11 +97,27 @@ def install(api: FastAPI, folder: Path):
 
     @api.post("/api/login")
     async def login(body: Login):
-        key = (folder / "admin.key").read_bytes().strip()
-        if len(key) < 32 or not secrets.compare_digest(
-            key, body.key.get_secret_value().encode()
-        ):
-            raise HTTPException(401)
+        if user:
+            async with lock:
+                failures[:] = [t for t in failures if t > time.monotonic() - 60]
+                if len(failures) >= 5:
+                    raise HTTPException(429)
+                password = body.password.get_secret_value()
+                if (
+                    body.username != user
+                    or not password
+                    or len(password) > 1024
+                    or not await asyncio.to_thread(verify, user, password)
+                ):
+                    failures.append(time.monotonic())
+                    raise HTTPException(401)
+                failures.clear()
+        else:
+            key = (folder / "admin.key").read_bytes().strip()
+            if len(key) < 32 or not secrets.compare_digest(
+                key, body.key.get_secret_value().encode()
+            ):
+                raise HTTPException(401)
         now = time.monotonic()
         for sid in list(sessions):
             if sessions[sid] <= now:
@@ -105,30 +137,23 @@ def install(api: FastAPI, folder: Path):
         response.delete_cookie("nestops", path="/api")
         return response
 
-    @api.post("/api/heartbeat")
-    def heartbeat(request: Request):
-        scheme, _, token = request.headers.get("authorization", "").partition(" ")
-        if scheme != "Bearer" or not token:
-            raise HTTPException(401)
-        with database(folder) as db:
-            if not db.execute(
-                "UPDATE devices SET seen=? WHERE digest=?",
-                (int(time.time()), digest(token)),
-            ).rowcount:
-                raise HTTPException(401)
-        return Response(status_code=204)
+    routes(api, folder)
 
     @api.get("/api/status")
     async def status(request: Request, response: Response):
         require(request)
         response.headers["Cache-Control"] = "no-store"
-        return {**api.state.snapshot, "devices": devices(folder)}
+        return {
+            **api.state.snapshot,
+            "devices": devices(folder),
+            "checks": api.state.checks,
+        }
 
 
 def init(folder):
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
     path = folder / "admin.key"
-    if not path.exists():
+    if not os.environ.get("NESTOPS_SSH_USER") and not path.exists():
         with os.fdopen(
             os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w"
         ) as f:

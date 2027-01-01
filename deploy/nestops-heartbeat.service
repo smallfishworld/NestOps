@@ -1,11 +1,11 @@
 [Unit]
-Description=nestops-heartbeat
+Description=nestops.agent
 After=nestops.service
 
 [Service]
 WorkingDirectory=%h/.local/opt/nestops
 Environment=NESTOPS_DATA=%h/.local/share/nestops
-ExecStart=%h/.local/opt/nestops/.venv/bin/python -m nestops.heartbeat
+ExecStart=%h/.local/opt/nestops/.venv/bin/python -m nestops.agent
 Restart=on-failure
 RestartSec=10
 RestartPreventExitStatus=42

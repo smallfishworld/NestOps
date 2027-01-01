@@ -103,3 +103,7 @@ Linux、macOS、Windows 上报系统版本、CPU、内存、磁盘、温度可�
 提供健康、拓扑、历史和诊断查询，按权限脱敏返回证据。
 
 验收时验证 AI 可解释服务降级，无法获取秘密或执行写操作。
+
+### v0.3 · [#18 Ubuntu SSH 登录](https://github.com/smallfishworld/NestOps/issues/18)
+
+指定用户、校验主机公钥、拒绝旧凭据、限速和退出。真实密码只由机主在本地控制台验证。

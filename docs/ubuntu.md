@@ -23,22 +23,25 @@ test -e "$NESTOPS_DATA/services.json" || cp services.example.json "$NESTOPS_DATA
 test -s "$NESTOPS_DATA/agent.key" || .venv/bin/python -m nestops.access register Ubuntu > "$NESTOPS_DATA/agent.key"
 cp deploy/*.service ~/.config/systemd/user/
 systemctl --user daemon-reload
+echo http://127.0.0.1:8800 > "$NESTOPS_DATA/endpoint"
 systemctl --user enable --now nestops.service nestops-heartbeat.service
 loginctl show-user "$USER" -p Linger
 ~~~
 
 如需无人登录启动且 Linger 为 no，由管理员执行 `sudo loginctl enable-linger "$USER"`。更新版本后执行 `systemctl --user restart nestops nestops-heartbeat`。首次心跳可能等待 30 秒，设备名与清单 device 字段严格匹配。
 
+v0.3 启用前请阅读 [三机配置](fleet.md)。服务器本机 Agent 必须先在数据目录的 endpoint 写入 http://127.0.0.1:8800，再启动心跳。只有配置证书和 receiver.env 后才启用 nestops-receiver.service。
+
 ## 在客户端登录
 
-在 Mac 上将下方的 server 替换为实际 SSH 别名。首条命令保持运行，第二条在另一个终端执行，将管理密钥复制到本机剪贴板。用完清空剪贴板。
+在 Mac 上将下方的 server 替换为实际 SSH 别名。首条命令保持运行，SSH 模式直接使用指定的 Ubuntu 账户密码。只有未设置 SSH 模式时，才在另一个终端执行第二条复制管理密钥。
 
 ~~~sh
 ssh -NT -o ExitOnForwardFailure=yes -L 127.0.0.1:8802:127.0.0.1:8800 server
 ssh server 'cat ~/.local/share/nestops/admin.key' | pbcopy
 ~~~
 
-打开 [控制台](http://127.0.0.1:8802)，粘贴密钥。不要将 8800 发布到局域网或公网。单进程会话有效期八小时，重启后失效。仅使用受信任的本机环境，Cookie 不按端口隔离。需要换密钥时先停止服务，将原密钥移出数据目录妥善保管，启动后自动生成新密钥。
+打开 [控制台](http://127.0.0.1:8802)，按页面选择的模式登录。不要将 8800 发布到局域网或公网。单进程会话有效期八小时，重启后失效。仅使用受信任的本机环境，Cookie 不按端口隔离。需要换密钥时先停止服务，将原密钥移出数据目录妥善保管，启动后自动生成新密钥。
 
 ## 设备与权限
 
@@ -48,4 +51,4 @@ ssh server 'cat ~/.local/share/nestops/admin.key' | pbcopy
 
 检查两个单元均 enabled 和 active。未登录访问 /api/status 应为 401。登录查看最近心跳，重启控制台后再次登录确认历史保留。
 
-撤回时执行 `systemctl --user disable --now nestops-heartbeat nestops`，关闭本地转发。保留数据目录，恢复旧版程序和对应单元后再启动。不要将未认证的旧版暴露到网络。
+撤回时执行 `systemctl --user disable --now nestops-receiver nestops-heartbeat nestops`，关闭本地转发。保留数据目录，恢复旧版程序和对应单元后再启动。不要将未认证的旧版暴露到网络。

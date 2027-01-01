@@ -1,0 +1,14 @@
+[Unit]
+Description=NestOps HTTPS telemetry only
+After=network-online.target
+[Service]
+WorkingDirectory=%h/.local/opt/nestops
+Environment=NESTOPS_DATA=%h/.local/share/nestops
+EnvironmentFile=%h/.local/share/nestops/receiver.env
+ExecStart=%h/.local/opt/nestops/.venv/bin/uvicorn nestops.fleet:receiver --factory --host ${NESTOPS_BIND} --port 8803 --ssl-keyfile %h/.local/share/nestops/receiver.key --ssl-certfile %h/.local/share/nestops/receiver.crt --no-access-log --limit-concurrency 12
+Restart=on-failure
+RestartSec=12
+NoNewPrivileges=yes
+UMask=0077
+[Install]
+WantedBy=default.target

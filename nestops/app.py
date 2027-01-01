@@ -13,6 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl, TypeAdapter, model_validator
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from .diagnostics import sample
 from .access import DATA, init, install
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -27,6 +28,8 @@ class Service(BaseModel):
     port: int | None = Field(default=None, ge=1, le=65535)
     url: HttpUrl | None = None
     proxy_port: int | None = Field(default=None, ge=1, le=65535)
+    startup: str | None = None
+    via: str | None = None
     expected: int = Field(default=200, ge=100, le=599)
 
     @model_validator(mode="after")
@@ -62,7 +65,7 @@ async def probe(service: Service, client: httpx.AsyncClient):
                             httpx.AsyncClient(
                                 trust_env=False,
                                 proxy=f"http://127.0.0.1:{service.proxy_port}",
-                                headers={"User-Agent": "NestOps/0.2"},
+                                headers={"User-Agent": "NestOps/0.3"},
                             )
                         )
                     response = await stack.enter_async_context(
@@ -133,7 +136,7 @@ def build_app(folder: Path):
 
         async def collect():
             async with httpx.AsyncClient(
-                trust_env=False, headers={"User-Agent": "NestOps/0.2"}
+                trust_env=False, headers={"User-Agent": "NestOps/0.3"}
             ) as client:
                 while True:
                     try:
@@ -153,12 +156,28 @@ def build_app(folder: Path):
                         app.state.snapshot = {**app.state.snapshot, "error": True}
                     await asyncio.sleep(INTERVAL)
 
+        app.state.checks = []
+
+        async def diagnose():
+            while True:
+                try:
+                    app.state.checks = await sample(folder, app.state.checks)
+                except Exception:
+                    app.state.checks = [
+                        dict(
+                            name="诊断配置", detail="不可用", events=[], ok=False, ms=0
+                        )
+                    ]
+                await asyncio.sleep(300)
+
+        diagnostic = asyncio.create_task(diagnose())
         task = asyncio.create_task(collect())
         try:
             yield
         finally:
             task.cancel()
-            await asyncio.gather(task, return_exceptions=True)
+            diagnostic.cancel()
+            await asyncio.gather(task, diagnostic, return_exceptions=True)
 
     api = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     api.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1"])
