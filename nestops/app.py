@@ -66,7 +66,7 @@ async def probe(service: Service, client: httpx.AsyncClient):
                             httpx.AsyncClient(
                                 trust_env=False,
                                 proxy=f"http://127.0.0.1:{service.proxy_port}",
-                                headers={"User-Agent": "NestOps/0.4"},
+                                headers={"User-Agent": "NestOps/0.5"},
                             )
                         )
                     response = await stack.enter_async_context(
@@ -144,7 +144,7 @@ def build_app(folder: Path):
             async with lock:
                 try:
                     async with httpx.AsyncClient(
-                        trust_env=False, headers={"User-Agent": "NestOps/0.4"}
+                        trust_env=False, headers={"User-Agent": "NestOps/0.5"}
                     ) as client:
                         rows = await asyncio.gather(
                             *(probe(s, client) for s in services)

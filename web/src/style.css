@@ -448,3 +448,17 @@ td details div {
   color: var(--text);
   font-weight: 600;
 }
+.install {padding:18px 22px;margin:16px 0}
+.install summary,.install label,.install .export {display:flex;align-items:center;gap:9px;cursor:pointer;font-weight:600}
+.install summary::after {content:"展开 ＋";margin-left:auto;color:var(--accent);font-size:13px}
+.install[open] summary::after{content:"收起 −"}
+.install[open] summary{margin-bottom:16px}
+.install p,.install summary span,.install small{color:var(--muted);font-size:13px;font-weight:400;margin:10px 0}
+.install summary span{margin:0}
+.install .choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(245px,100%),1fr));gap:9px}
+.choices>div,.install button{padding:12px;border:1px solid var(--line);border-radius:10px}
+.choices .chosen,.install button[aria-pressed=true]{border-color:var(--accent);background:var(--soft)}
+.install input{accent-color:var(--accent);width:16px;height:16px}
+.choices p{margin:3px 0}
+.install a{color:var(--accent)}
+.install .export{background:#4055c7;color:white;padding:9px 15px;border-radius:9px}

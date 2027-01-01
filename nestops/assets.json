@@ -1,0 +1,53 @@
+{
+  "linux-amd64": {
+    "frp": {
+      "version": "v0.73.0",
+      "url": "https://github.com/fatedier/frp/releases/download/v0.73.0/frp_0.73.0_linux_amd64.tar.gz",
+      "sha256": "9fdf16309634dcee8ef9158de71384a923b7d0ddaa9a20bce86bcbab4d79a32e"
+    },
+    "mihomo": {
+      "version": "v1.19.36",
+      "url": "https://github.com/MetaCubeX/mihomo/releases/download/v1.19.36/mihomo-linux-amd64-compatible-v1.19.36.gz",
+      "sha256": "fd5dffb1d8b3a9428fc63b42dc31c7620165cb46a76e0fe313eb1d41ef4d0f69"
+    },
+    "cloudflared": {
+      "version": "2026.12.2",
+      "url": "https://github.com/cloudflare/cloudflared/releases/download/2026.12.2/cloudflared-linux-amd64",
+      "sha256": "758796d8fdea3c095a6899865e50a7a80b99d12d63a6e0e881ac14dcb1da51c2"
+    }
+  },
+  "darwin-arm64": {
+    "frp": {
+      "version": "v0.73.0",
+      "url": "https://github.com/fatedier/frp/releases/download/v0.73.0/frp_0.73.0_darwin_arm64.tar.gz",
+      "sha256": "137fe8bb6cdf691c537255ee41b81ab0371970cfbaaa8dfd584e81d7d153b9ee"
+    },
+    "mihomo": {
+      "version": "v1.19.36",
+      "url": "https://github.com/MetaCubeX/mihomo/releases/download/v1.19.36/mihomo-darwin-arm64-v1.19.36.gz",
+      "sha256": "49ef7ee8877093f645c1c3b233af7846411591fca2c02c95e9626ae558536acb"
+    },
+    "cloudflared": {
+      "version": "2026.12.2",
+      "url": "https://github.com/cloudflare/cloudflared/releases/download/2026.12.2/cloudflared-darwin-arm64.tgz",
+      "sha256": "9a01239dc2fbdb1af4b7ea7230db612069ae2e6a2ca4466ee70e18b04b7156e3"
+    }
+  },
+  "windows-amd64": {
+    "frp": {
+      "version": "v0.73.0",
+      "url": "https://github.com/fatedier/frp/releases/download/v0.73.0/frp_0.73.0_windows_amd64.zip",
+      "sha256": "446f015639edb81cb8eb9da14b5f12801fa16f3e29b697f0961e269a120444c8"
+    },
+    "mihomo": {
+      "version": "v1.19.36",
+      "url": "https://github.com/MetaCubeX/mihomo/releases/download/v1.19.36/mihomo-windows-amd64-compatible-v1.19.36.zip",
+      "sha256": "db4f54de11ebc2e8dcfeb1fe5bee722a4cdcafe66c5f79fc652a55ad98911609"
+    },
+    "cloudflared": {
+      "version": "2026.12.2",
+      "url": "https://github.com/cloudflare/cloudflared/releases/download/2026.12.2/cloudflared-windows-amd64.exe",
+      "sha256": "6957105acaf646bd45a85f651057bde93738a7124dc41d6324f8abfe530a7264"
+    }
+  }
+}

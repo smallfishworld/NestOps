@@ -2,7 +2,7 @@
 
 自托管的家庭网络控制台。用一份本地清单观察 Linux、macOS 和 Windows 上的服务。
 
-**0.4 · 故障诊断与受控修复**　按设备筛选、搜索、异常视图、服务拓扑、深色模式、HTTP 入口导航和 SQLite 历史。拓扑展示配置归属，不推断物理连线。支持管理员会话、设备登记、心跳和吊销。默认只读，SSH 模式可选择启用[修复中心](docs/repair.md)。详见 [Ubuntu 部署与恢复](docs/ubuntu.md)。
+**0.5 · [安装中心与三机模板](docs/installation.md)**　按设备筛选、搜索、异常视图、服务拓扑、深色模式、HTTP 入口导航和 SQLite 历史。拓扑展示配置归属，不推断物理连线。支持管理员会话、设备登记、心跳和吊销。默认只读，SSH 模式可选择启用[修复中心](docs/repair.md)。详见 [Ubuntu 部署与恢复](docs/ubuntu.md)。
 
 详见 [三机部署、SSH 登录和诊断配置](docs/fleet.md)。
 
