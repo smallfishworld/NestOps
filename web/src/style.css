@@ -319,3 +319,35 @@ footer {
     font-size: 24px;
   }
 }
+.gate {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: radial-gradient(ellipse at top, var(--soft), transparent 72%);
+}
+.gate form {
+  width: min(380px, 100%);
+  padding: 34px;
+}
+.gate h1 {
+  margin-top: 16px;
+}
+.gate p {
+  padding: 6px 0 18px;
+  color: var(--muted);
+}
+.gate input {
+  width: 100%;
+  padding: 6px;
+}
+.gate button {
+  margin-top: 16px;
+  background: #455dd5;
+  justify-content: center;
+  color: white;
+  border-radius: 9px;
+  padding: 11px;
+  width: 100%;
+  font-weight: 600;
+}

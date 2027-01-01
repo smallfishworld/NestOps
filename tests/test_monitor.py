@@ -68,6 +68,13 @@ def test_tcp():
 
 def test_api(tmp_path):
     with TestClient(build_app(tmp_path), base_url="http://localhost") as client:
+        assert client.get("/api/status").status_code == 401
+        assert (
+            client.post(
+                "/api/login", json={"key": (tmp_path / "admin.key").read_text().strip()}
+            ).status_code
+            == 204
+        )
         for _ in range(100):
             data = client.get("/api/status").json()
             if data["updated"]:
@@ -79,3 +86,14 @@ def test_api(tmp_path):
             == 400
         )
         assert client.post("/api/status").status_code == 405
+
+
+def test_proxy_is_https_only():
+    with pytest.raises(ValidationError):
+        Service(device="test", name="p", url="http://example.org", proxy_port=1000)
+    assert (
+        Service(
+            device="test", name="p", url="https://example.org", proxy_port=1000
+        ).proxy_port
+        == 1000
+    )

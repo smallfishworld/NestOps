@@ -2,10 +2,9 @@
 
 import asyncio
 import json
-import os
 import sqlite3
 import time
-from contextlib import asynccontextmanager, closing
+from contextlib import AsyncExitStack, asynccontextmanager, closing
 from pathlib import Path
 
 import httpx
@@ -13,6 +12,8 @@ from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl, TypeAdapter, model_validator
 from starlette.middleware.trustedhost import TrustedHostMiddleware
+
+from .access import DATA, init, install
 
 ROOT = Path(__file__).resolve().parents[1]
 INTERVAL = 60
@@ -25,10 +26,13 @@ class Service(BaseModel):
     host: str | None = Field(default=None, min_length=1)
     port: int | None = Field(default=None, ge=1, le=65535)
     url: HttpUrl | None = None
+    proxy_port: int | None = Field(default=None, ge=1, le=65535)
     expected: int = Field(default=200, ge=100, le=599)
 
     @model_validator(mode="after")
     def validate_target(self):
+        if self.proxy_port and (not self.url or self.url.scheme != "https"):
+            raise ValueError("Local proxy is only available for HTTPS probes")
         if self.url:
             if (
                 self.host
@@ -52,7 +56,18 @@ async def probe(service: Service, client: httpx.AsyncClient):
     try:
         async with asyncio.timeout(5):
             if service.url:
-                async with client.stream("GET", str(service.url)) as response:
+                async with AsyncExitStack() as stack:
+                    if service.proxy_port:
+                        client = await stack.enter_async_context(
+                            httpx.AsyncClient(
+                                trust_env=False,
+                                proxy=f"http://127.0.0.1:{service.proxy_port}",
+                                headers={"User-Agent": "NestOps/0.2"},
+                            )
+                        )
+                    response = await stack.enter_async_context(
+                        client.stream("GET", str(service.url))
+                    )
                     ok = response.status_code == service.expected
                     detail = f"HTTP {response.status_code}"
             else:
@@ -81,7 +96,18 @@ def record(path, rows, now):
         db.execute("DELETE FROM checks WHERE ts < ?", (now - 86400,))
         for row in rows:
             key = json.dumps(
-                [row[k] for k in ("device", "name", "host", "port", "url", "expected")]
+                [
+                    row[k]
+                    for k in (
+                        "device",
+                        "name",
+                        "host",
+                        "port",
+                        "url",
+                        "expected",
+                        "proxy_port",
+                    )
+                ]
             )
             db.execute(
                 "INSERT INTO checks VALUES (?,?,?,?)", (key, now, row["ok"], row["ms"])
@@ -96,7 +122,7 @@ def record(path, rows, now):
 def build_app(folder: Path):
     @asynccontextmanager
     async def lifespan(app):
-        folder.mkdir(parents=True, exist_ok=True)
+        init(folder)
         config = folder / "services.json"
         services = TypeAdapter(list[Service]).validate_json(
             config.read_bytes() if config.exists() else "[]"
@@ -107,7 +133,7 @@ def build_app(folder: Path):
 
         async def collect():
             async with httpx.AsyncClient(
-                trust_env=False, headers={"User-Agent": "NestOps/0.1"}
+                trust_env=False, headers={"User-Agent": "NestOps/0.2"}
             ) as client:
                 while True:
                     try:
@@ -137,9 +163,7 @@ def build_app(folder: Path):
     api = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     api.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1"])
 
-    @api.get("/api/status")
-    def status():
-        return api.state.snapshot
+    install(api, folder)
 
     dist = ROOT / "web/dist"
     if dist.is_dir():
@@ -147,4 +171,4 @@ def build_app(folder: Path):
     return api
 
 
-app = build_app(Path(os.getenv("NESTOPS_DATA", ROOT / "local")))
+app = build_app(DATA)

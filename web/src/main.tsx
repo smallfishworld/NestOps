@@ -24,15 +24,22 @@ type Row = {
   host: string | null;
   port: number | null;
   url: string | null;
+  proxy_port: number | null;
   expected: number;
   ok: boolean;
   detail: string;
   ms: number;
   history: [number, number][];
 };
-type Snapshot = { updated: number | null; rows: Row[]; error: boolean };
+type Snapshot = {
+  devices: Record<string, { state: string; seen: number | null }>;
+  updated: number | null;
+  rows: Row[];
+  error: boolean;
+};
 function App() {
   const [data, setData] = useState<Snapshot>({
+    devices: {},
     updated: null,
     rows: [],
     error: false,
@@ -44,12 +51,50 @@ function App() {
   const [map, showMap] = useState(false);
   const [dark, theme] = useState(localStorage.theme === "dark");
   const [busy, loading] = useState(false);
+  const [signed, setSigned] = useState<boolean | null>(null);
+  const [message, notify] = useState("");
+  async function login(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const form = e.currentTarget;
+    const key = String(new FormData(form).get("key")).trim();
+    try {
+      const res = await fetch("/api/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ key }),
+      });
+      if (!res.ok) {
+        notify("登录失败，请核对管理密钥");
+        return;
+      }
+      form.reset();
+      notify("");
+      await reload();
+    } catch {
+      notify("无法连接服务器");
+    }
+  }
+  async function logout() {
+    try {
+      const res = await fetch("/api/logout", { method: "POST" });
+      if (!res.ok) throw Error();
+      window.location.reload();
+    } catch {
+      window.alert("退出失败，请检查连接后重试");
+    }
+  }
   async function reload() {
     loading(true);
     try {
       const response = await fetch("/api/status", { cache: "no-store" });
+      if (response.status === 401) {
+        setSigned(false);
+        setData({ devices: {}, updated: null, rows: [], error: false });
+        return;
+      }
       if (!response.ok) throw Error();
       setData(await response.json());
+      setSigned(true);
       setFailed(false);
     } catch {
       setFailed(true);
@@ -62,6 +107,34 @@ function App() {
     const timer = setInterval(reload, 10000);
     return () => clearInterval(timer);
   }, []);
+  if (!signed)
+    return (
+      <main className={dark ? "night" : ""}>
+        <div className="gate">
+          <form className="panel" onSubmit={login}>
+            <span className="logo">
+              <Layers />
+            </span>
+            <h1>NestOps</h1>
+            <p>家庭网络控制台 · 管理员登录</p>
+            <label>
+              <input
+                name="key"
+                type="password"
+                required
+                autoComplete="current-password"
+                placeholder="输入管理密钥"
+                aria-label="管理密钥"
+              />
+            </label>
+            <button disabled={busy}>登录</button>
+            {(message || failed) && (
+              <p role="alert">{message || "连接失败，请检查 SSH 通道"}</p>
+            )}
+          </form>
+        </div>
+      </main>
+    );
   const { rows, updated } = data;
   const devices = [...new Set(rows.map((r) => r.device))];
   const errors = rows.filter((r) => !r.ok).length;
@@ -106,6 +179,7 @@ function App() {
           >
             {dark ? <Sun /> : <Moon />}
           </button>
+          <button onClick={logout}>退出</button>
         </div>
       </header>
       <section className="wrap">
@@ -168,6 +242,7 @@ function App() {
               {devices.map((d) => {
                 const group = rows.filter((r) => r.device === d),
                   count = group.filter((r) => r.ok).length;
+                const agent = data.devices[d];
                 const Icon =
                   d === "Ubuntu" ? Server : d === "Windows" ? Monitor : Laptop;
                 return (
@@ -186,6 +261,11 @@ function App() {
                         <code>{group.find((r) => r.host)?.host || "HTTP"}</code>
                       </div>
                       <ChevronRight className="ml-auto" />
+                    </div>
+                    <div className="muted mt-3">
+                      Agent · {agent?.state ?? "未登记"}{" "}
+                      {agent?.seen &&
+                        " · " + new Date(agent.seen * 1000).toLocaleString()}
                     </div>
                     <div className="flex justify-between items-center mt-5">
                       <span>
@@ -278,6 +358,7 @@ function App() {
                           <span className={"pill " + (r.ok ? "" : "warn")}>
                             <i className={r.ok ? "" : "bad"} />
                             {r.detail}
+                            {r.proxy_port && " · 代理 " + r.proxy_port}
                           </span>
                           {!r.ok && r.url && " 预期 " + r.expected}
                         </td>

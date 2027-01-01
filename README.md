@@ -2,7 +2,7 @@
 
 自托管的家庭网络控制台。用一份本地清单观察 Linux、macOS 和 Windows 上的服务。
 
-**0.1 · 只读预览**　按设备筛选、搜索、异常视图、服务拓扑、深色模式、HTTP 入口导航和 SQLite 历史。拓扑展示配置归属，不推断物理连线。当前无登录、安装或修复接口，仅供可信单用户本机使用。
+**0.2 · 登录与设备身份**　按设备筛选、搜索、异常视图、服务拓扑、深色模式、HTTP 入口导航和 SQLite 历史。拓扑展示配置归属，不推断物理连线。支持管理员会话、设备登记、心跳和吊销。面板保持只读，不提供安装或修复接口。详见 [Ubuntu 部署与恢复](docs/ubuntu.md)。
 
 ## 从零运行
 
@@ -17,7 +17,7 @@ cp -n services.example.json local/services.json
 uv run --frozen uvicorn nestops.app:app --host 127.0.0.1 --port 8800
 ~~~
 
-打开 [本机控制台](http://127.0.0.1:8800)。示例仅检测控制台自身。启动后等待第一次采集，若首次连接早于监听就绪，下轮会更新。停止时按 Ctrl+C。
+打开 [本机控制台](http://127.0.0.1:8800)。首次启动自动生成 local/admin.key，请从本机文件读取密钥登录。示例仅检测控制台自身。启动后等待第一次采集，若首次连接早于监听就绪，下轮会更新。停止时按 Ctrl+C。
 
 ## 配置自己的设备
 
@@ -29,7 +29,7 @@ uv run --frozen uvicorn nestops.app:app --host 127.0.0.1 --port 8800
 | host + port | 检查 TCP 握手，无法证明应用可用 |
 | url + expected | HTTP(S) GET，仅比对响应码，默认 200，不跟随跳转。401 可验证认证挑战，无法证明登录或工具可用 |
 
-仅填写自己管理且允许定期访问的只读目标。不要在 URL、名称或路径中填入凭据。浏览器能读取所有检测地址。HTTP 客户端不继承系统代理。回环地址指向运行采集器的电脑。
+仅填写自己管理且允许定期访问的只读目标。不要在 URL、名称或路径中填入凭据。浏览器能读取所有检测地址。HTTP 客户端不继承系统代理。HTTPS 检测可单独配置 proxy_port 使用采集器本机的 HTTP 代理，界面显示代理端口。回环地址指向运行采集器的电脑。
 
 每轮完成后等待 60 秒，单项超时 5 秒。页面每 10 秒读取快照，刷新按钮仅读取最新快照。SQLite 保留约 24 小时，图条按时间先后展示最近 30 次。异常或超过 90 秒未更新会显示警告。
 
@@ -40,3 +40,5 @@ uv run --frozen uvicorn nestops.app:app --host 127.0.0.1 --port 8800
 - 本地清单和数据库禁止提交。不要将预览版转发到公网或共享网络。
 
 见[版本计划与验收标准](docs/roadmap.md)。
+
+[OpenSpec 需求索引](openspec/backlog.md) · [里程碑](https://github.com/smallfishworld/NestOps/milestones) · [任务列表](https://github.com/smallfishworld/NestOps/issues)

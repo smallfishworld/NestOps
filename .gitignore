@@ -9,3 +9,4 @@ local/
 *.pem
 *.key
 .DS_Store
+/requirements.txt

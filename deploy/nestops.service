@@ -1,0 +1,16 @@
+[Unit]
+Description=nestops
+After=network.target
+
+[Service]
+WorkingDirectory=%h/.local/opt/nestops
+Environment=NESTOPS_DATA=%h/.local/share/nestops
+ExecStart=%h/.local/opt/nestops/.venv/bin/uvicorn nestops.app:app --host 127.0.0.1 --port 8800 --no-access-log
+Restart=on-failure
+RestartSec=10
+RestartPreventExitStatus=42
+NoNewPrivileges=yes
+UMask=0077
+
+[Install]
+WantedBy=default.target
