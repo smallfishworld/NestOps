@@ -42,3 +42,5 @@ uv run --frozen uvicorn nestops.app:app --host 127.0.0.1 --port 8800
 见[版本计划与验收标准](docs/roadmap.md)。
 
 [OpenSpec 需求索引](openspec/backlog.md) · [里程碑](https://github.com/smallfishworld/NestOps/milestones) · [任务列表](https://github.com/smallfishworld/NestOps/issues)
+
+[GitHub Projects 看板](https://github.com/users/smallfishworld/projects/1/views/1) · 任务按 Todo、In Progress、Done 分列，版本按里程碑筛选。看板可见性由项目所有者管理。
