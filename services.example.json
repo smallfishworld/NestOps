@@ -1,0 +1,14 @@
+[
+  {
+    "device": "Demo",
+    "name": "Console TCP",
+    "host": "127.0.0.1",
+    "port": 8800
+  },
+  {
+    "device": "Demo",
+    "name": "Console HTTP",
+    "url": "http://127.0.0.1:8800/",
+    "expected": 200
+  }
+]
