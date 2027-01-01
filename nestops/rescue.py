@@ -30,6 +30,7 @@ PRIVATE = [
 PUBLIC = (
     "services.json",
     "history.sqlite",
+    "operations.sqlite",
     "repair.sqlite",
     "receiver.crt",
     "trusted-receiver/receiver.crt",

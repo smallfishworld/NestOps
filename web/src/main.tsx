@@ -1,3 +1,4 @@
+import { Operations } from "./Operations";
 import { Continuity } from "./Continuity";
 import { Install } from "./Install";
 import { Repair, type RepairState } from "./Repair";
@@ -307,6 +308,7 @@ function App() {
         </div>
         {stale && <p role="alert">采集异常或连接中断，以下仅显示上次快照。</p>}
         {!stale && updated && <Repair data={data} reload={reload} />}
+        <Operations />
         <Install />
         <Continuity />
         {!rows.length && updated ? (

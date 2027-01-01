@@ -1,0 +1,9 @@
+[Unit]
+Description=NestOps independent console probe
+[Service]
+Type=oneshot
+WorkingDirectory=%h/.local/opt/nestops/release10
+ExecStart=%h/.local/opt/nestops/release10/.venv/bin/python -m nestops.watch
+NoNewPrivileges=yes
+UMask=0077
+TimeoutStartSec=20

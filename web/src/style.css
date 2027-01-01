@@ -468,3 +468,16 @@ td details div {
 .dr-grid pre,.review{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;margin-top:12px;background:var(--soft);padding:12px;border-radius:9px}
 .continuity [role=alert]{color:var(--red)}
 .dr-grid button:disabled{opacity:.55}
+.ops-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(265px,100%),1fr));gap:12px}
+.ops article{background:var(--bg);padding:16px;border-radius:12px;border:1px solid var(--line);font-variant-numeric:tabular-nums}
+.ops strong{font-size:21px;color:var(--accent)}
+.ops h3{margin:20px 0 12px;font-weight:650}
+.ops button{display:flex;align-items:center;gap:6px}
+.ops .bars{display:flex;height:44px;gap:3px;margin:12px 0}
+.bars i{flex:1;border-radius:3px;background:var(--line);display:flex;align-items:flex-end}
+.bars em{width:100%;border-radius:3px;display:block}
+.ops .inbox{max-height:245px;overflow:auto}
+.ops .inbox>div{border-top:1px solid var(--line);padding-top:9px}
+.ops time{float:right;font-size:12px;color:var(--muted)}
+.ops [role=alert]{color:var(--red)}
+.ops select{padding:10px;border:1px solid var(--line);border-radius:9px;background:var(--paper);color:var(--text)}

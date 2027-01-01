@@ -135,6 +135,7 @@ async def sample(folder, previous):
             past = [dict(at=int(time.time()), detail=detail), *past][:10]
         return dict(
             name=name,
+            kind=item["type"],
             device=item.get("device"),
             root=item.get("root"),
             depends=item.get("depends", []),

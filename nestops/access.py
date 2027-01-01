@@ -144,6 +144,9 @@ def install(api: FastAPI, folder: Path):
     installer.install(api, require)
     continuity.install(api, folder, require, devices)
     actions = repair.install(api, folder, require, user, devices)
+    from . import operations
+
+    operations.install(api, folder, require, devices, actions)
 
     @api.get("/api/status")
     async def status(request: Request, response: Response):

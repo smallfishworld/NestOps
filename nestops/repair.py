@@ -292,6 +292,8 @@ def install(api, folder, require, user, read_devices):
                 return True
         return False
 
+    actions.health = health
+
     def session(request):
         sid = require(request)
         if (

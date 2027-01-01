@@ -66,7 +66,7 @@ async def probe(service: Service, client: httpx.AsyncClient):
                             httpx.AsyncClient(
                                 trust_env=False,
                                 proxy=f"http://127.0.0.1:{service.proxy_port}",
-                                headers={"User-Agent": "NestOps/0.6"},
+                                headers={"User-Agent": "NestOps/1.0"},
                             )
                         )
                     response = await stack.enter_async_context(
@@ -144,7 +144,7 @@ def build_app(folder: Path):
             async with lock:
                 try:
                     async with httpx.AsyncClient(
-                        trust_env=False, headers={"User-Agent": "NestOps/0.6"}
+                        trust_env=False, headers={"User-Agent": "NestOps/1.0"}
                     ) as client:
                         rows = await asyncio.gather(
                             *(probe(s, client) for s in services)
@@ -157,6 +157,14 @@ def build_app(folder: Path):
                     if full or not last or time.monotonic() - last >= 300:
                         app.state.checks = await sample(folder, app.state.checks)
                         last = time.monotonic()
+                    try:
+                        await api.state.update_ops()
+                    except Exception:
+                        import logging
+
+                        logging.getLogger("uvicorn.error").exception(
+                            "Operations update failed"
+                        )
                 except Exception:
                     app.state.snapshot = {**app.state.snapshot, "error": True}
 
