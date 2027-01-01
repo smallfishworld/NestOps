@@ -462,3 +462,9 @@ td details div {
 .choices p{margin:3px 0}
 .install a{color:var(--accent)}
 .install .export{background:#4055c7;color:white;padding:9px 15px;border-radius:9px}
+.dr-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(365px,100%),1fr));gap:24px}
+.dr-grid label{display:flex;justify-content:space-between;flex-wrap:wrap;margin:10px 0;font-size:13px}
+.dr-grid input{width: min(100%,175px);height:36px;padding:6px 9px;border:1px solid var(--line);border-radius:7px;background:var(--bg);color:var(--text)}
+.dr-grid pre,.review{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;margin-top:12px;background:var(--soft);padding:12px;border-radius:9px}
+.continuity [role=alert]{color:var(--red)}
+.dr-grid button:disabled{opacity:.55}

@@ -341,9 +341,10 @@ wheels = [
 
 [[package]]
 name = "nestops"
-version = "0.5.0"
+version = "0.6.0"
 source = { virtual = "." }
 dependencies = [
+    { name = "cryptography" },
     { name = "fastapi" },
     { name = "httpx" },
     { name = "paramiko" },
@@ -359,6 +360,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "cryptography", specifier = ">=46,<52" },
     { name = "fastapi", specifier = ">=0.115,<1" },
     { name = "httpx", specifier = ">=0.28,<1" },
     { name = "paramiko", specifier = ">=3.5,<5" },

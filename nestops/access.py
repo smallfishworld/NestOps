@@ -139,9 +139,10 @@ def install(api: FastAPI, folder: Path):
         return response
 
     routes(api, folder)
-    from . import installer
+    from . import installer, continuity
 
     installer.install(api, require)
+    continuity.install(api, folder, require, devices)
     actions = repair.install(api, folder, require, user, devices)
 
     @api.get("/api/status")

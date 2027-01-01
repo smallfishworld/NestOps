@@ -1,3 +1,4 @@
+import { Continuity } from "./Continuity";
 import { Install } from "./Install";
 import { Repair, type RepairState } from "./Repair";
 import { createRoot } from "react-dom/client";
@@ -307,6 +308,7 @@ function App() {
         {stale && <p role="alert">采集异常或连接中断，以下仅显示上次快照。</p>}
         {!stale && updated && <Repair data={data} reload={reload} />}
         <Install />
+        <Continuity />
         {!rows.length && updated ? (
           <p>尚无检测项。请按 README 创建 local/services.json 并重启服务。</p>
         ) : map ? (
